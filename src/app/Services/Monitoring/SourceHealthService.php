@@ -2,6 +2,7 @@
 
 namespace App\Services\Monitoring;
 
+use App\Models\InstagramAccount;
 use App\Models\MonitoredSite;
 use App\Models\TelegramChannel;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +27,7 @@ class SourceHealthService
 
     public function __construct(private readonly TelegramNotifier $notifier) {}
 
-    public function reserveCheck(MonitoredSite|TelegramChannel $source, bool $bypassSchedule = false): ?string
+    public function reserveCheck(MonitoredSite|TelegramChannel|InstagramAccount $source, bool $bypassSchedule = false): ?string
     {
         return DB::transaction(function () use ($source, $bypassSchedule): ?string {
             $lockedSource = $this->lockSource($source);
@@ -49,7 +50,7 @@ class SourceHealthService
         });
     }
 
-    public function releaseCheck(MonitoredSite|TelegramChannel $source, ?string $claimToken): void
+    public function releaseCheck(MonitoredSite|TelegramChannel|InstagramAccount $source, ?string $claimToken): void
     {
         if ($claimToken === null) {
             return;
@@ -62,7 +63,7 @@ class SourceHealthService
         ]);
     }
 
-    public function recordSuccess(MonitoredSite|TelegramChannel $source, ?string $claimToken = null): void
+    public function recordSuccess(MonitoredSite|TelegramChannel|InstagramAccount $source, ?string $claimToken = null): void
     {
         DB::transaction(function () use ($source, $claimToken): void {
             $lockedSource = $this->lockSource($source);
@@ -86,7 +87,7 @@ class SourceHealthService
         });
     }
 
-    public function recordFailure(MonitoredSite|TelegramChannel $source, ?Throwable $exception, ?string $claimToken = null): void
+    public function recordFailure(MonitoredSite|TelegramChannel|InstagramAccount $source, ?Throwable $exception, ?string $claimToken = null): void
     {
         $message = $this->errorMessage($exception);
         $disabledSource = DB::transaction(function () use ($source, $message, $claimToken): ?array {
@@ -187,12 +188,12 @@ class SourceHealthService
         return mb_substr($this->redact($exception::class.': '.$exception->getMessage()), 0, 4000, 'UTF-8');
     }
 
-    private function lockSource(MonitoredSite|TelegramChannel $source): MonitoredSite|TelegramChannel|null
+    private function lockSource(MonitoredSite|TelegramChannel|InstagramAccount $source): MonitoredSite|TelegramChannel|InstagramAccount|null
     {
         return $source->newQuery()->lockForUpdate()->find($source->getKey());
     }
 
-    private function ownsClaim(MonitoredSite|TelegramChannel $source, ?string $claimToken): bool
+    private function ownsClaim(MonitoredSite|TelegramChannel|InstagramAccount $source, ?string $claimToken): bool
     {
         if ($claimToken === null) {
             return $source->check_claim_token === null;
@@ -201,15 +202,19 @@ class SourceHealthService
         return $source->check_claim_token === $claimToken;
     }
 
-    private function normalIntervalMinutes(MonitoredSite|TelegramChannel $source): int
+    private function normalIntervalMinutes(MonitoredSite|TelegramChannel|InstagramAccount $source): int
     {
-        return $source instanceof MonitoredSite
+        return $source instanceof MonitoredSite || $source instanceof InstagramAccount
             ? self::SITE_INTERVAL_MINUTES
             : self::TELEGRAM_INTERVAL_MINUTES;
     }
 
-    private function errorType(MonitoredSite|TelegramChannel $source, string $message): string
+    private function errorType(MonitoredSite|TelegramChannel|InstagramAccount $source, string $message): string
     {
+        if ($source instanceof InstagramAccount) {
+            // An unavailable profile can also mean missing permissions; do not disable it permanently.
+            return self::ERROR_TYPE_TEMPORARY;
+        }
         if ($source instanceof MonitoredSite) {
             return preg_match('/returned HTTP (404|410)\b/i', $message) === 1
                 ? self::ERROR_TYPE_PERMANENT
@@ -228,10 +233,10 @@ class SourceHealthService
     }
 
     /** @return array{type:string,id:int,name:string} */
-    private function sourceIdentity(MonitoredSite|TelegramChannel $source): array
+    private function sourceIdentity(MonitoredSite|TelegramChannel|InstagramAccount $source): array
     {
         return [
-            'type' => $source instanceof MonitoredSite ? 'site' : 'telegram',
+            'type' => $source instanceof MonitoredSite ? 'site' : ($source instanceof InstagramAccount ? 'instagram' : 'telegram'),
             'id' => $source->id,
             'name' => $source instanceof MonitoredSite ? $source->name : '@'.$source->username,
         ];

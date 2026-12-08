@@ -51,6 +51,17 @@ return [
         'session' => env('TELEGRAM_SESSION', storage_path('app/telegram/client.session')),
     ],
 
+    'instagram' => [
+        'monitoring_enabled' => env('INSTAGRAM_MONITORING_ENABLED', false),
+        'client_id' => env('INSTAGRAM_CLIENT_ID'),
+        'client_secret' => env('INSTAGRAM_CLIENT_SECRET'),
+        'redirect_uri' => env('INSTAGRAM_REDIRECT_URI'),
+        'user_id' => env('INSTAGRAM_USER_ID'),
+        'graph_version' => env('INSTAGRAM_GRAPH_VERSION', 'v25.0'),
+        'scopes' => env('INSTAGRAM_SCOPES', 'instagram_basic,instagram_manage_insights,pages_read_engagement,pages_show_list,business_management'),
+        'requests_per_hour' => env('INSTAGRAM_REQUESTS_PER_HOUR', 180),
+    ],
+
     'gmail' => [
         'monitoring_enabled' => env('GMAIL_MONITORING_ENABLED', false),
         'client_id' => env('GMAIL_CLIENT_ID'),

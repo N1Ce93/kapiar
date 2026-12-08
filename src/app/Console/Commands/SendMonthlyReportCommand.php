@@ -15,7 +15,7 @@ use Illuminate\Support\Str;
 use Throwable;
 
 #[Signature('reports:send-monthly {--month= : Month in YYYY-MM format; defaults to the previous month}')]
-#[Description('Generate and send the monthly sites and Telegram report')]
+#[Description('Generate and send the monthly sites, Telegram and Instagram report')]
 class SendMonthlyReportCommand extends Command
 {
     private const MONTH_NAMES = [

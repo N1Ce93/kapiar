@@ -161,6 +161,35 @@ services:
     networks:
       - marketing
 
+  marketing-instagram-queue:
+    environment:
+      - "DB_HOST=marketing-db"
+      - "REDIS_HOST=marketing-cache"
+      - "TZ=${TZ:-Europe/Kyiv}"
+    restart: unless-stopped
+    stop_grace_period: 12m
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    container_name: "marketing-instagram-queue"
+    depends_on:
+      marketing-db:
+        condition: service_healthy
+      marketing-cache:
+        condition: service_healthy
+    volumes:
+      - "./src:/app"
+      - "./docker/php/php.ini:/usr/local/etc/php/conf.d/custom.ini"
+    working_dir: "/app"
+    command: "php artisan queue:work --queue=instagram --timeout=660 --tries=1 --max-time=3600 --max-jobs=300"
+    healthcheck:
+      test: ["CMD", "php", "artisan", "queue:monitor", "redis:instagram", "--max=200"]
+      interval: 60s
+      timeout: 30s
+      retries: 3
+    networks:
+      - marketing
+
   marketing-scheduler:
     environment:
       - "DB_HOST=marketing-db"

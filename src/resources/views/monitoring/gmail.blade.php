@@ -77,6 +77,7 @@
                 <nav class="tabs" aria-label="Розділи моніторингу">
                     <a class="pill" href="{{ route('monitoring.sites') }}">Сайти</a>
                     <a class="pill" href="{{ route('monitoring.telegram') }}">Telegram</a>
+                    <a class="pill" href="{{ route('monitoring.instagram') }}">Instagram</a>
                     <a class="pill active" href="{{ route('monitoring.gmail') }}" aria-current="page">Gmail</a>
                 </nav>
             </section>

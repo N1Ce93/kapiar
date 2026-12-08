@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\GmailMonitoringController;
+use App\Http\Controllers\InstagramOAuthController;
 use App\Http\Controllers\MonitoringStatsController;
 use App\Http\Controllers\SiteAccessController;
 use App\Http\Controllers\SiteRecoveryController;
@@ -19,6 +20,10 @@ Route::middleware(EnsureSiteAccess::class)->group(function (): void {
     Route::get('/sites/{site}/posts', [MonitoringStatsController::class, 'sitePosts'])->name('monitoring.sites.posts');
     Route::post('/sites/{site}/recover', [SiteRecoveryController::class, 'store'])->name('monitoring.sites.recover');
     Route::get('/telegram', [MonitoringStatsController::class, 'telegram'])->name('monitoring.telegram');
+    Route::get('/instagram', [MonitoringStatsController::class, 'instagram'])->name('monitoring.instagram');
+    Route::get('/instagram/{account}/posts', [MonitoringStatsController::class, 'instagramPosts'])->name('monitoring.instagram.posts');
+    Route::post('/instagram/connect', [InstagramOAuthController::class, 'connect'])->name('monitoring.instagram.connect');
+    Route::get('/instagram/oauth/callback', [InstagramOAuthController::class, 'callback'])->name('monitoring.instagram.callback');
     Route::get('/telegram/{channel}/posts', [MonitoringStatsController::class, 'telegramPosts'])->name('monitoring.telegram.posts');
     Route::post('/logout', [SiteAccessController::class, 'destroy'])->name('access.logout');
 });

@@ -18,6 +18,7 @@ class DatabaseSeeder extends Seeder
             MonitoredSitesSeeder::class,
             KeywordsSeeder::class,
             TelegramChannelsSeeder::class,
+            InstagramAccountsSeeder::class,
         ]);
     }
 }

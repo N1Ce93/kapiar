@@ -9,6 +9,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Mockery\MockInterface;
+use OpenSpout\Reader\XLSX\Reader;
 use Tests\TestCase;
 
 class SendMonthlyReportCommandTest extends TestCase
@@ -37,7 +38,7 @@ class SendMonthlyReportCommandTest extends TestCase
                 ->once()
                 ->withArgs(fn (Carbon $start, Carbon $end): bool => $start->format('Y-m-d H:i:s') === '2026-08-01 00:00:00'
                     && $end->format('Y-m-d H:i:s') === '2026-09-01 00:00:00')
-                ->andReturn(['sites' => [], 'telegram' => []]);
+                ->andReturn(['sites' => [], 'telegram' => [], 'instagram' => []]);
         });
 
         $this->artisan('reports:send-monthly')
@@ -78,7 +79,7 @@ class SendMonthlyReportCommandTest extends TestCase
             $mock
                 ->shouldReceive('forPeriod')
                 ->once()
-                ->andReturn(['sites' => [], 'telegram' => []]);
+                ->andReturn(['sites' => [], 'telegram' => [], 'instagram' => []]);
         });
 
         $this->artisan('reports:send-monthly', ['--month' => '2026-08'])
@@ -99,5 +100,62 @@ class SendMonthlyReportCommandTest extends TestCase
         $this->assertTrue($event->withoutOverlapping);
         $this->assertTrue($event->onOneServer);
         $this->assertSame(120, $event->expiresAt);
+    }
+
+    public function test_sent_workbook_contains_instagram_mentions_and_is_removed_after_delivery(): void
+    {
+        config([
+            'services.telegram.bot_token' => 'test-token',
+            'services.telegram.chat_id' => '-1002354975882',
+        ]);
+        Http::preventStrayRequests();
+        $directory = storage_path('app/private/reports');
+        $filesBefore = File::glob($directory.'/*') ?: [];
+        $capturedSheets = [];
+        Http::fake(['api.telegram.org/*' => function () use ($directory, $filesBefore, &$capturedSheets) {
+            $files = array_values(array_diff(File::glob($directory.'/*') ?: [], $filesBefore));
+            $this->assertCount(1, $files);
+            $reader = new Reader;
+            $reader->open($files[0]);
+            try {
+                foreach ($reader->getSheetIterator() as $sheet) {
+                    $rows = [];
+                    foreach ($sheet->getRowIterator() as $row) {
+                        $rows[] = $row->toArray();
+                    }
+                    $capturedSheets[$sheet->getName()] = $rows;
+                }
+            } finally {
+                $reader->close();
+            }
+
+            return Http::response(['ok' => true]);
+        }]);
+        $this->mock(MonthlyReportDataService::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('forPeriod')->once()
+                ->withArgs(fn (Carbon $start, Carbon $end): bool => $start->format('Y-m-d') === '2026-12-01'
+                    && $end->format('Y-m-d') === '2027-01-01')
+                ->andReturn([
+                    'sites' => [], 'telegram' => [],
+                    'instagram' => [[
+                        'name' => '@inform.zp',
+                        'items' => [[
+                            'date' => Carbon::parse('2026-12-08 12:00:00'),
+                            'name' => 'Instagram mention', 'url' => 'https://www.instagram.com/reel/example/',
+                            'keywords' => 'alpha, beta',
+                        ]],
+                    ]],
+                ]);
+        });
+
+        $this->artisan('reports:send-monthly', ['--month' => '2026-12'])
+            ->expectsOutput('Monthly report sent: report_2026-12.xlsx')->assertSuccessful();
+
+        Http::assertSentCount(1);
+        $this->assertSame(['Sites', 'Telegram', 'Instagram'], array_keys($capturedSheets));
+        $this->assertSame([1, '@inform.zp', 1, '', '', '', ''], $capturedSheets['Instagram'][1]);
+        $this->assertSame('https://www.instagram.com/reel/example/', $capturedSheets['Instagram'][2][5]);
+        $this->assertSame('alpha, beta', $capturedSheets['Instagram'][2][6]);
+        $this->assertSame($filesBefore, File::glob($directory.'/*') ?: []);
     }
 }
