@@ -8,6 +8,8 @@ use App\Http\Controllers\SiteRecoveryController;
 use App\Http\Middleware\EnsureSiteAccess;
 use Illuminate\Support\Facades\Route;
 
+Route::view('/privacy-policy', 'legal.privacy-policy')->name('privacy-policy');
+
 Route::get('/access', [SiteAccessController::class, 'show'])->name('access.show');
 Route::post('/access', [SiteAccessController::class, 'store'])->name('access.store');
 

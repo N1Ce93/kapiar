@@ -108,6 +108,17 @@
                 color: #b42318;
                 font-size: 14px;
             }
+
+            .privacy-link {
+                margin-top: 24px;
+                text-align: center;
+                font-size: 14px;
+            }
+
+            a {
+                color: var(--blue-dark);
+                text-underline-offset: 3px;
+            }
         </style>
     </head>
     <body>
@@ -127,6 +138,8 @@
 
                 <button type="submit">Відкрити сайт</button>
             </form>
+
+            <p class="privacy-link"><a href="{{ route('privacy-policy') }}">Політика конфіденційності</a></p>
         </main>
     </body>
 </html>
