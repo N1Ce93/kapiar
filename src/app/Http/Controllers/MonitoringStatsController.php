@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Article;
+use App\Models\InstagramAccount;
+use App\Models\InstagramConnection;
+use App\Models\InstagramPost;
 use App\Models\MonitoredSite;
 use App\Models\TelegramChannel;
 use App\Models\TelegramMessage;
@@ -62,6 +65,78 @@ class MonitoringStatsController extends Controller
             'totalMentions' => $rows->sum('mentions_count'),
             ...$period,
         ]);
+    }
+
+    public function instagram(Request $request): View
+    {
+        $period = $this->resolvePeriod($request);
+        $connection = InstagramConnection::find(1);
+        $rows = InstagramAccount::withCount([
+            'posts as mentions_count' => fn ($query) => $query->whereHas('hits')->whereBetween('posted_at', [$period['start'], $period['end']]),
+        ])->orderByDesc('mentions_count')->orderBy('username')->get()->map(function (InstagramAccount $account) use ($period): array {
+            $posts = $this->instagramPostsPayload($account, $period['start'], $period['end']);
+
+            return [
+                'id' => $account->id,
+                'name' => $account->title ?: '@'.$account->username,
+                'url' => $account->url,
+                'mentions_count' => (int) $account->mentions_count,
+                'status' => $this->sourceStatus($account),
+                'consecutive_failures' => $account->consecutive_failures,
+                'last_checked_at' => $this->formatDate($account->last_checked_at),
+                'next_check_at' => $this->formatDate($account->next_check_at),
+                'last_success_at' => $this->formatDate($account->last_success_at),
+                'last_error_at' => $this->formatDate($account->last_error_at),
+                'last_error' => $account->last_error,
+                'last_error_type' => $this->errorTypeLabel($account->last_error_type),
+                'disabled_at' => $this->formatDate($account->disabled_at),
+                'disabled_reason' => $account->disabled_reason,
+                'posts' => $posts['items'],
+                'posts_count' => $posts['total'],
+                'posts_has_more' => $posts['has_more'],
+                'posts_next_offset' => $posts['next_offset'],
+            ];
+        });
+
+        return view('monitoring.stats', [
+            'active' => 'instagram',
+            'title' => 'Моніторинг Instagram',
+            'description' => 'Згадки у підписах постів та Reels. Перевірка раз на 30 хвилин з урахуванням квот Meta.',
+            'sourceLabel' => 'Instagram-акаунт',
+            'rows' => $rows,
+            'totalMentions' => $rows->sum('mentions_count'),
+            'instagramConnection' => [
+                'username' => $connection?->username,
+                'expires_at' => $this->formatDate($connection?->expires_at),
+                'ready' => $connection && ! $connection->paused_at && (! $connection->expires_at || $connection->expires_at->isFuture()),
+                'enabled' => (bool) config('services.instagram.monitoring_enabled'),
+                'last_error' => $connection?->last_error,
+                'cooldown' => $connection?->rate_limited_until?->isFuture() ? $this->formatDate($connection->rate_limited_until) : null,
+            ],
+            ...$period,
+        ]);
+    }
+
+    public function instagramPosts(Request $request, InstagramAccount $account): JsonResponse
+    {
+        $period = $this->resolvePeriod($request);
+
+        return response()->json($this->instagramPostsPayload($account, $period['start'], $period['end'], max(0, (int) $request->query('offset', 0))));
+    }
+
+    private function instagramPostsPayload(InstagramAccount $account, Carbon $start, Carbon $end, int $offset = 0): array
+    {
+        $query = $account->posts()->whereHas('hits')->whereBetween('posted_at', [$start, $end]);
+        $total = (clone $query)->count();
+        $items = $query->orderByDesc('posted_at')->orderByDesc('id')->offset($offset)->limit(self::POST_PAGE_SIZE)->get()
+            ->map(fn (InstagramPost $post): array => [
+                'title' => $this->shortTitle($post->caption, 'Пост #'.$post->media_id),
+                'date' => $this->formatDate($post->posted_at),
+                'url' => $post->url,
+            ])->all();
+        $nextOffset = $offset + count($items);
+
+        return ['items' => $items, 'total' => $total, 'next_offset' => $nextOffset, 'has_more' => $nextOffset < $total];
     }
 
     public function sitePosts(Request $request, MonitoredSite $site): JsonResponse
@@ -338,10 +413,14 @@ class MonitoringStatsController extends Controller
     }
 
     /** @return array{label:string,class:string} */
-    private function sourceStatus(MonitoredSite|TelegramChannel $source): array
+    private function sourceStatus(MonitoredSite|TelegramChannel|InstagramAccount $source): array
     {
         if (! $source->enabled) {
             return ['label' => 'Відключено', 'class' => 'disabled'];
+        }
+
+        if ($source instanceof InstagramAccount && $source->initialized_at === null) {
+            return ['label' => 'Очікує ініціалізації', 'class' => 'paused'];
         }
 
         if ($source->paused_at !== null) {

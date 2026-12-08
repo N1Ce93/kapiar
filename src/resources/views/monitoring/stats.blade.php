@@ -540,12 +540,42 @@
                 <nav class="tabs" aria-label="Розділи моніторингу">
                     <a class="pill {{ $active === 'sites' ? 'active' : '' }}" href="{{ route('monitoring.sites', $periodQuery) }}">Сайти</a>
                     <a class="pill {{ $active === 'telegram' ? 'active' : '' }}" href="{{ route('monitoring.telegram', $periodQuery) }}">Telegram</a>
+                    <a class="pill {{ $active === 'instagram' ? 'active' : '' }}" href="{{ route('monitoring.instagram', $periodQuery) }}">Instagram</a>
                     <a class="pill" href="{{ route('monitoring.gmail') }}">Gmail</a>
                 </nav>
             </section>
 
             @if (session('site_recovery_success'))
                 <p class="recovery-success" role="status">{{ session('site_recovery_success') }}</p>
+            @endif
+
+            @if ($active === 'instagram')
+                <section class="status-panel" style="margin-bottom: 24px" aria-label="Підключення Instagram">
+                    <strong>Meta OAuth: {{ $instagramConnection['ready'] ? 'Підключено' : 'Потрібне підключення' }}</strong>
+                    <div>
+                        Акаунт: {{ $instagramConnection['username'] ? '@'.$instagramConnection['username'] : 'Не підключено' }}.
+                        Токен дійсний до: {{ $instagramConnection['expires_at'] ?? 'Немає даних' }}.
+                        Автоматичні перевірки: {{ $instagramConnection['enabled'] ? 'Увімкнено' : 'Вимкнено (INSTAGRAM_MONITORING_ENABLED=false)' }}.
+                    </div>
+                    <div>Статус джерела не підтверджує роботу черги або доступність Meta.</div>
+                    @if ($instagramConnection['cooldown'])
+                        <div role="status">Пауза через квоту API до {{ $instagramConnection['cooldown'] }}.</div>
+                    @endif
+                    @if ($instagramConnection['last_error'])
+                        <p class="recovery-error" role="alert">{{ $instagramConnection['last_error'] }}</p>
+                    @endif
+                    @if (session('instagram_error'))
+                        <p class="recovery-error" role="alert">{{ session('instagram_error') }}</p>
+                    @endif
+                    @if (session('instagram_success'))
+                        <p role="status">{{ session('instagram_success') }}</p>
+                    @endif
+                    <form method="POST" action="{{ route('monitoring.instagram.connect') }}">
+                        @csrf
+                        <button class="filter-button" type="submit">{{ $instagramConnection['ready'] ? 'Перепідключити Instagram' : 'Підключити Instagram' }}</button>
+                    </form>
+                    <div>Додати джерело: <code>php artisan instagram-accounts:add "@username"</code>. Потрібен доступний Business/Creator-акаунт.</div>
+                </section>
             @endif
 
             <section class="panel">
@@ -556,7 +586,7 @@
                             @foreach ($months as $month)
                                 <a
                                     class="pill {{ $selectedMonth === $month['key'] ? 'active' : '' }}"
-                                    href="{{ route($active === 'sites' ? 'monitoring.sites' : 'monitoring.telegram', ['month' => $month['key']]) }}"
+                                    href="{{ route('monitoring.'.$active, ['month' => $month['key']]) }}"
                                 >{{ $month['label'] }}</a>
                             @endforeach
                         </nav>
@@ -564,7 +594,7 @@
 
                     <div class="filter-group">
                         <p class="toolbar-title">Додатковий фільтр за днями</p>
-                        <form class="day-filter" method="GET" action="{{ route($active === 'sites' ? 'monitoring.sites' : 'monitoring.telegram') }}">
+                        <form class="day-filter" method="GET" action="{{ route('monitoring.'.$active) }}">
                             <input type="hidden" name="month" value="{{ $selectedMonth }}">
                             <label class="day-field">
                                 <span>З дня</span>
@@ -586,7 +616,7 @@
                             </label>
                             <button class="filter-button" type="submit">Застосувати</button>
                             @if ($dayFilterActive)
-                                <a class="filter-reset" href="{{ route($active === 'sites' ? 'monitoring.sites' : 'monitoring.telegram', ['month' => $selectedMonth]) }}">Весь місяць</a>
+                                <a class="filter-reset" href="{{ route('monitoring.'.$active, ['month' => $selectedMonth]) }}">Весь місяць</a>
                             @endif
                         </form>
                     </div>
@@ -606,9 +636,11 @@
                             <tbody>
                                 @foreach ($rows as $row)
                                     @php
-                                        $postsUrl = $active === 'sites'
-                                            ? route('monitoring.sites.posts', ['site' => $row['id']], false)
-                                            : route('monitoring.telegram.posts', ['channel' => $row['id']], false);
+                                        $postsUrl = match ($active) {
+                                            'sites' => route('monitoring.sites.posts', ['site' => $row['id']], false),
+                                            'instagram' => route('monitoring.instagram.posts', ['account' => $row['id']], false),
+                                            default => route('monitoring.telegram.posts', ['channel' => $row['id']], false),
+                                        };
                                     @endphp
                                     <tr>
                                         <td>

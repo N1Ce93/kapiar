@@ -33,12 +33,14 @@ class MonthlyReportWriter
     public const SHEETS = [
         'sites' => 'Sites',
         'telegram' => 'Telegram',
+        'instagram' => 'Instagram',
     ];
 
     /**
      * @param array{
      *     sites:list<array{name:string,items:list<array{date:Carbon,name:string,url:string,keywords:string}>}>,
-     *     telegram:list<array{name:string,items:list<array{date:Carbon,name:string,url:string,keywords:string}>}>
+     *     telegram:list<array{name:string,items:list<array{date:Carbon,name:string,url:string,keywords:string}>}>,
+     *     instagram:list<array{name:string,items:list<array{date:Carbon,name:string,url:string,keywords:string}>}>
      * } $report
      */
     public function write(string $path, array $report): void
@@ -56,6 +58,7 @@ class MonthlyReportWriter
             $writer->openToFile($path);
             $this->writeSheet($writer, $writer->getCurrentSheet(), self::SHEETS['sites'], $report['sites']);
             $this->writeSheet($writer, $writer->addNewSheetAndMakeItCurrent(), self::SHEETS['telegram'], $report['telegram']);
+            $this->writeSheet($writer, $writer->addNewSheetAndMakeItCurrent(), self::SHEETS['instagram'], $report['instagram']);
         } catch (Throwable $exception) {
             $writer->close();
 

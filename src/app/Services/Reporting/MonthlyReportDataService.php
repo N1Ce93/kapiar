@@ -3,6 +3,8 @@
 namespace App\Services\Reporting;
 
 use App\Models\Article;
+use App\Models\InstagramAccount;
+use App\Models\InstagramPost;
 use App\Models\MonitoredSite;
 use App\Models\TelegramChannel;
 use App\Models\TelegramMessage;
@@ -14,7 +16,8 @@ class MonthlyReportDataService
     /**
      * @return array{
      *     sites:list<array{name:string,items:list<array{date:Carbon,name:string,url:string,keywords:string}>}>,
-     *     telegram:list<array{name:string,items:list<array{date:Carbon,name:string,url:string,keywords:string}>}>
+     *     telegram:list<array{name:string,items:list<array{date:Carbon,name:string,url:string,keywords:string}>}>,
+     *     instagram:list<array{name:string,items:list<array{date:Carbon,name:string,url:string,keywords:string}>}>
      * }
      */
     public function forPeriod(Carbon $start, Carbon $end): array
@@ -22,6 +25,7 @@ class MonthlyReportDataService
         return [
             'sites' => $this->siteGroups($start, $end),
             'telegram' => $this->telegramGroups($start, $end),
+            'instagram' => $this->instagramGroups($start, $end),
         ];
     }
 
@@ -88,6 +92,41 @@ class MonthlyReportDataService
                         'name' => $this->telegramMessageTitle($message),
                         'url' => $message->url ?: '',
                         'keywords' => $this->keywordPhrases($message->hits),
+                    ])
+                    ->values()
+                    ->all(),
+            ])
+            ->sort($this->groupSorter(...))
+            ->values()
+            ->all();
+    }
+
+    /** @return list<array{name:string,items:list<array{date:Carbon,name:string,url:string,keywords:string}>}> */
+    private function instagramGroups(Carbon $start, Carbon $end): array
+    {
+        return InstagramAccount::query()
+            ->whereHas('posts', function ($query) use ($start, $end): void {
+                $query->whereHas('hits')
+                    ->where('posted_at', '>=', $start)
+                    ->where('posted_at', '<', $end);
+            })
+            ->with(['posts' => function ($query) use ($start, $end): void {
+                $query->whereHas('hits')
+                    ->where('posted_at', '>=', $start)
+                    ->where('posted_at', '<', $end)
+                    ->with('hits.keyword')
+                    ->orderByDesc('posted_at')
+                    ->orderByDesc('id');
+            }])
+            ->get()
+            ->map(fn (InstagramAccount $account): array => [
+                'name' => $account->title ?: '@'.$account->username,
+                'items' => $account->posts
+                    ->map(fn (InstagramPost $post): array => [
+                        'date' => $post->posted_at,
+                        'name' => $this->normalizeText((string) $post->caption) ?: 'Публикация #'.$post->media_id,
+                        'url' => $post->url,
+                        'keywords' => $this->keywordPhrases($post->hits),
                     ])
                     ->values()
                     ->all(),

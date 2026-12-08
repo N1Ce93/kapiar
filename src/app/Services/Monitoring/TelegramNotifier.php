@@ -3,6 +3,7 @@
 namespace App\Services\Monitoring;
 
 use App\Models\Article;
+use App\Models\InstagramPost;
 use App\Models\TelegramMessage;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -185,6 +186,19 @@ class TelegramNotifier
         ));
 
         return $this->sendMessage($text);
+    }
+
+    /** @param list<string> $keywords */
+    public function sendInstagramMention(InstagramPost $post, array $keywords, ?string $context = null): bool
+    {
+        return $this->sendMessage(sprintf(
+            "Найдено упоминание в Instagram\n\nАккаунт: @%s\nКлючевые слова: %s\nДата поста: %s\nСсылка: %s%s",
+            $post->account?->username ?? 'unknown',
+            implode(', ', $keywords),
+            $post->posted_at?->timezone(config('app.timezone'))->format('Y-m-d H:i') ?? '-',
+            $post->url,
+            $context ? "\n\nФрагмент:\n".$context : '',
+        ));
     }
 
     public function sendGmailReview(

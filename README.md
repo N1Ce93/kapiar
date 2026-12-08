@@ -1,6 +1,6 @@
 # News Monitor
 
-Laravel-приложение мониторит новостные сайты, публичные Telegram-каналы и новые непрочитанные Gmail-письма. Найденные совпадения проверяются по ключевым словам и отправляются в Telegram.
+Laravel-приложение мониторит новостные сайты, публичные Telegram-каналы, подписи постов/Reels Instagram Business/Creator и новые непрочитанные Gmail-письма. Найденные совпадения проверяются по ключевым словам и отправляются в Telegram.
 
 ## Требования
 
@@ -139,6 +139,14 @@ docker compose restart marketing-scheduler
 docker compose up -d marketing-telegram-queue
 ```
 
+## Instagram
+
+Источники добавляются через `instagram-accounts:add` по ссылке или `@username`. Проверяются подписи постов и Reels раз в 30 минут с учётом лимитов Meta. Первичная загрузка не отправляет старые публикации. Раздел `/instagram` показывает подключение, источники и совпадения.
+
+Нужно настроить Meta OAuth (Facebook Login + Business Discovery), подключить свой профессиональный Instagram-аккаунт, связанный с Facebook Page, и запустить отдельный worker `marketing-instagram-queue`. По умолчанию `INSTAGRAM_MONITORING_ENABLED=false`. Добавляемые источники тоже должны быть доступными Business/Creator-аккаунтами — одной публичности недостаточно.
+
+Полная настройка, команды и ограничения: [Как подключить Instagram](doc/add-instagram.md).
+
 ## Gmail
 
 Gmail проверяется в `08:00`, `10:00`, `12:00`, `14:00` и `16:00` по Киеву через History API. Обрабатываются только новые письма с метками `INBOX` и `UNREAD`; спам, архив, отправленные письма, черновики и корзина пропускаются. После совпадения ключа в теме текст отзыва извлекается из тела письма и отправляется в тему `TELEGRAM_REVIEW_THREAD_ID` чата `TELEGRAM_CHAT_ID` со ссылкой на Gmail. Если ID темы не задан, сообщение отправляется по общим правилам Telegram-уведомлений. Затем письмо получает ярлыки совпавших ключей и отмечается прочитанным.
@@ -199,7 +207,7 @@ docker compose restart marketing-email-queue
 Перед деплоем остановите scheduler и workers, обновите основной контейнер и примените миграции до запуска нового кода:
 
 ```bash
-docker compose stop marketing-scheduler marketing-sources-queue marketing-telegram-queue marketing-email-queue
+docker compose stop marketing-scheduler marketing-sources-queue marketing-telegram-queue marketing-email-queue marketing-instagram-queue
 docker compose up -d --build marketing-php
 docker compose exec marketing-php php artisan migrate --force
 docker compose up -d --build marketing-php marketing-scheduler marketing-sources-queue marketing-email-queue
@@ -213,6 +221,12 @@ docker compose up -d --build marketing-telegram-queue
 ```
 
 Если Telegram session/MadelineProto нестабилен, оставьте `TELEGRAM_MONITORING_ENABLED=false`, очистите очередь `telegram` от stale jobs и держите `marketing-telegram-queue` выключенным до восстановления `telegram:status`.
+
+Если Instagram настроен и включён, после миграций также обновите его worker:
+
+```bash
+docker compose up -d --build marketing-instagram-queue
+```
 
 Проверить расписание:
 
@@ -232,6 +246,20 @@ docker compose run --rm marketing-php php artisan queue:monitor redis:telegram -
 ```bash
 docker compose run --rm marketing-php php artisan schedule:clear-cache
 ```
+
+## Ежемесячный Отчёт
+
+Первого числа в 08:00 по Киеву scheduler формирует XLSX за предыдущий месяц и отправляет его в настроенный Telegram-чат. Файл содержит листы **Sites**, **Telegram** и **Instagram**: источники, количество уникальных публикаций со совпадениями, даты, заголовки/подписи, URL и ключевые слова. На каждом листе есть итог `Total`; при отсутствии данных — `0`.
+
+Для Instagram несколько ключей в одном посте/Reels считаются одной публикацией. Используется дата публикации Instagram, включая совпадения из первичной загрузки и ещё не отправленные в Telegram; данные берутся из БД без обращения к Meta.
+
+Ручная команда ниже **реально отправляет файл в Telegram**:
+
+```bash
+docker compose exec marketing-php php artisan reports:send-monthly --month=2026-12
+```
+
+Без `--month` используется предыдущий месяц.
 
 ## Полезные Команды
 
@@ -263,3 +291,4 @@ docker compose run --rm --no-deps marketing-php php artisan test --filter=Nszu
 - [Как добавить сайт](doc/add-site.md)
 - [Как добавить Telegram-канал](doc/add-telegram.md)
 - [Как подключить Gmail](doc/add-gmail.md)
+- [Как подключить Instagram](doc/add-instagram.md)
