@@ -15,6 +15,7 @@ class SiteRecoveryService
         private readonly ArticleDiscoveryService $discovery,
         private readonly ArticleTextExtractor $extractor,
         private readonly SourceHealthService $health,
+        private readonly ArticleMonitorService $monitor,
     ) {}
 
     public function checkAndEnable(MonitoredSite $site): void
@@ -52,6 +53,10 @@ class SiteRecoveryService
 
                 if ($article === null || trim($article['text']) === '') {
                     throw new RuntimeException('Не вдалося прочитати текст статті: '.$items[0]['url']);
+                }
+                if (in_array($site->disabled_reason, [MonitoredSite::AWAITING_HISTORY, MonitoredSite::HISTORY_FAILED], true)) {
+                    // A failed first import has no baseline: never treat its archive as new posts.
+                    $this->monitor->ingestSite($site, 500, backfill: true, analyze: false, notify: false);
                 }
             } catch (Throwable $exception) {
                 throw ValidationException::withMessages([

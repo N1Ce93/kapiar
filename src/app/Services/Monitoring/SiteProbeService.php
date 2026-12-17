@@ -4,12 +4,28 @@ namespace App\Services\Monitoring;
 
 use DOMDocument;
 use DOMXPath;
-use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use Throwable;
 
 class SiteProbeService
 {
+    public function sourceAttributes(array $probe, ?string $name = null, ?string $articleUrlPattern = null): array
+    {
+        $rss = $probe['source_type'] === 'rss';
+        $attributes = [
+            'name' => $name ?: $probe['name'],
+            'source_type' => $probe['source_type'],
+            'feed_url' => $rss ? UrlHelper::cleanUrl($probe['feed_url']) : null,
+            'listing_url' => $rss ? null : UrlHelper::cleanUrl($probe['listing_url'] ?: $probe['base_url']),
+            'enabled' => true,
+        ];
+        if ($rss || $articleUrlPattern !== null) {
+            $attributes['article_url_pattern'] = $rss ? null : $articleUrlPattern;
+        }
+
+        return $attributes;
+    }
+
     public function probe(string $url): array
     {
         $baseUrl = UrlHelper::normalizeBaseUrl($url);
@@ -145,7 +161,7 @@ class SiteProbeService
         }
 
         try {
-            $xml = @simplexml_load_string($body, 'SimpleXMLElement', LIBXML_NOCDATA);
+            $xml = @simplexml_load_string($body, 'SimpleXMLElement', LIBXML_NOCDATA | LIBXML_NONET);
         } catch (Throwable) {
             return false;
         }
@@ -203,7 +219,7 @@ class SiteProbeService
     private function getBody(string $url): ?string
     {
         try {
-            $response = Http::withHeaders(UrlHelper::crawlerHeaders())
+            $response = SiteHttp::request()
                 ->withoutVerifying()
                 ->timeout(20)
                 ->retry(1, 500)

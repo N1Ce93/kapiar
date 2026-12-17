@@ -239,9 +239,10 @@
 
             .source-name {
                 font-weight: 800;
+                overflow-wrap: anywhere;
             }
 
-            .recover-site {
+            .recover-site, .delete-source {
                 padding: 6px 12px;
                 border: 1px solid var(--accent);
                 border-radius: 12px;
@@ -253,7 +254,170 @@
                 cursor: pointer;
             }
 
-            .recover-site:disabled {
+            .delete-source {
+                color: #ae2424;
+                border-color: #f5cccc;
+                background: #fff6f6;
+            }
+
+            .delete-source:hover, .filter-button.danger {
+                background: #ae2424;
+                color: white;
+            }
+
+            .source-actions {
+                display: flex;
+                align-items: end;
+                flex-wrap: wrap;
+                justify-content: space-between;
+                gap: 16px;
+            }
+
+            .source-toolbar {
+                grid-template-columns: 1fr auto;
+                align-items: end;
+            }
+
+            .source-toolbar .toolbar-title {
+                grid-column: 1 / -1;
+            }
+
+            .source-dialog {
+                width: min(460px, calc(100% - 28px));
+                padding: 24px;
+                border: 1px solid var(--line);
+                border-radius: 22px;
+                color: var(--text);
+                box-shadow: 0 24px 80px rgba(7, 45, 80, .22);
+                overflow-wrap: anywhere;
+            }
+
+            .source-dialog::backdrop {
+                background: rgba(11, 38, 64, .42);
+            }
+
+            .source-dialog form, .source-dialog label {
+                display: grid;
+                gap: 16px;
+                min-width: 0;
+            }
+
+            .source-dialog label {
+                gap: 6px;
+                font-size: 14px;
+                font-weight: 700;
+            }
+
+            .source-dialog input, .source-dialog select {
+                width: 100%;
+                min-width: 0;
+                border: 1px solid var(--line);
+                border-radius: 12px;
+                padding: 12px;
+                font: inherit;
+                font-weight: 400;
+                color: var(--text);
+                background: white;
+            }
+
+            .site-dialog {
+                width: min(660px, calc(100% - 28px));
+                max-height: 92dvh;
+            }
+
+            .site-modes {
+                display: flex;
+                padding: 4px;
+                border-radius: 14px;
+                background: var(--accent-soft);
+            }
+
+            .site-modes button {
+                flex: 1;
+                padding: 10px 4px;
+                font: inherit;
+                font-size: 14px;
+                font-weight: 700;
+                border: none;
+                border-radius: 11px;
+                background: transparent;
+                color: var(--accent-dark);
+                cursor: pointer;
+            }
+
+            .site-modes [aria-pressed="true"] {
+                color: white;
+                background: var(--accent-dark);
+            }
+
+            #site-fields {
+                display: grid;
+                grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+                gap: 14px;
+                border: none;
+                padding: 0;
+                margin: 0;
+                min-width: 0;
+            }
+
+            #site-fields .full {
+                grid-column: 1 / -1;
+            }
+
+            #site-preview {
+                padding: 16px;
+                border-radius: 14px;
+                background: var(--accent-soft);
+                font-size: 14px;
+                line-height: 1.55;
+            }
+
+            #site-preview ol {
+                margin: 6px 0 14px;
+                padding-left: 22px;
+                color: var(--accent-dark);
+            }
+
+            .site-dialog [hidden] {
+                display: none !important;
+            }
+
+            .site-dialog .source-actions {
+                gap: 8px;
+            }
+
+            @media (max-width: 540px) {
+                #site-fields {
+                    grid-template-columns: minmax(0, 1fr);
+                }
+                .site-dialog {
+                    padding: 16px;
+                }
+            }
+
+            .source-dialog h2, .source-dialog p, #source-notice {
+                margin: 0;
+            }
+
+            .source-dialog .hint, #source-notice {
+                font-size: 14px;
+                line-height: 1.5;
+                color: var(--muted);
+            }
+
+            #source-notice.error {
+                color: #a62020;
+            }
+
+            #source-notice.success {
+                color: #11733a;
+            }
+
+            .source-dialog .filter-reset {
+                cursor: pointer;
+            }
+
+            .recover-site:disabled, .filter-button:disabled {
                 opacity: .6;
                 cursor: wait;
             }
@@ -293,7 +457,7 @@
                 color: #9b5b00;
             }
 
-            .status-badge.paused {
+            .status-badge.paused, .status-badge.initializing {
                 background: #e8efff;
                 color: #315ca8;
             }
@@ -495,7 +659,7 @@
                     padding: 18px 0;
                 }
 
-                .hero, .toolbar, .total {
+                .hero, .toolbar, .source-toolbar, .total {
                     grid-template-columns: 1fr;
                     align-items: stretch;
                 }
@@ -516,6 +680,24 @@
 
                 .day-filter, .day-field, .day-field select, .filter-button, .filter-reset {
                     width: 100%;
+                }
+
+                table {
+                    min-width: 0;
+                    table-layout: fixed;
+                }
+
+                th, td {
+                    padding: 14px 10px;
+                }
+
+                th.count, td.count {
+                    width: 85px;
+                }
+
+                .source, .source-details {
+                    min-width: 0;
+                    overflow-wrap: anywhere;
                 }
 
                 .status-grid {
@@ -574,7 +756,6 @@
                         @csrf
                         <button class="filter-button" type="submit">{{ $instagramConnection['ready'] ? 'Перепідключити Instagram' : 'Підключити Instagram' }}</button>
                     </form>
-                    <div>Додати джерело: <code>php artisan instagram-accounts:add "@username"</code>. Потрібен доступний Business/Creator-акаунт.</div>
                 </section>
             @endif
 
@@ -592,7 +773,7 @@
                         </nav>
                     </div>
 
-                    <div class="filter-group">
+                    <div class="filter-group source-toolbar">
                         <p class="toolbar-title">Додатковий фільтр за днями</p>
                         <form class="day-filter" method="GET" action="{{ route('monitoring.'.$active) }}">
                             <input type="hidden" name="month" value="{{ $selectedMonth }}">
@@ -619,7 +800,16 @@
                                 <a class="filter-reset" href="{{ route('monitoring.'.$active, ['month' => $selectedMonth]) }}">Весь місяць</a>
                             @endif
                         </form>
+                        @php
+                            $addLabel = match ($active) {
+                                'sites' => 'Додати сайт',
+                                'telegram' => 'Додати канал',
+                                'instagram' => 'Додати акаунт',
+                            };
+                        @endphp
+                        <button type="button" id="add-source" class="filter-button" aria-haspopup="dialog">+ {{ $addLabel }}</button>
                     </div>
+                    <p id="source-notice" role="status" class="success" @if (!session('source_success')) hidden @endif>{{ session('source_success') }}</p>
                 </div>
 
                 @if ($rows->isEmpty())
@@ -656,6 +846,11 @@
                                                             aria-describedby="recovery-error-{{ $row['id'] }}"
                                                         >Перевірити та увімкнути</button>
                                                     @endif
+                                                    <button type="button" class="delete-source" aria-haspopup="dialog"
+                                                        aria-label="Видалити {{ $row['name'] }}"
+                                                        data-name="{{ $row['name'] }}" data-address="{{ $row['url'] }}"
+                                                        data-delete-url="{{ route('monitoring.sources.destroy', [$active, $row['id']], false) }}"
+                                                    >Видалити</button>
                                                 </div>
                                                 @if ($active === 'sites' && in_array($row['status']['class'], ['disabled', 'paused'], true))
                                                     <p class="recovery-error" id="recovery-error-{{ $row['id'] }}" role="alert" hidden></p>
@@ -766,6 +961,8 @@
                 </div>
             </section>
         </main>
+
+        @include('monitoring.partials.source-dialogs')
 
         <script>
             document.addEventListener('click', async (event) => {

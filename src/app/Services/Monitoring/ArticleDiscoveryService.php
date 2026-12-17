@@ -8,7 +8,6 @@ use DOMDocument;
 use DOMXPath;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
-use Illuminate\Support\Facades\Http;
 use LibXMLError;
 use RuntimeException;
 use SimpleXMLElement;
@@ -31,6 +30,14 @@ class ArticleDiscoveryService
         return $this->discoverFromHtmlSite($site, $limit);
     }
 
+    /** Inspect the feed or first listing page only, without fetching the whole archive. */
+    public function preview(MonitoredSite $site): array
+    {
+        return $site->source_type === 'rss'
+            ? $this->discoverFromFeed($site->feed_url, 500)
+            : $this->discoverFromHtmlSite($site, 500, firstPageOnly: true);
+    }
+
     /** @return list<array{url:string,title:?string,excerpt:?string,published_at:?CarbonImmutable}> */
     private function discoverFromRssSite(MonitoredSite $site, int $limit): array
     {
@@ -50,7 +57,7 @@ class ArticleDiscoveryService
 
         for ($page = 1; count($items) < $limit && $page <= 20; $page++) {
             try {
-                $response = Http::withHeaders(UrlHelper::crawlerHeaders())
+                $response = SiteHttp::request()
                     ->withoutVerifying()
                     ->timeout(20)
                     ->retry(1, 500)
@@ -94,7 +101,7 @@ class ArticleDiscoveryService
         }
 
         try {
-            $response = Http::withHeaders(UrlHelper::crawlerHeaders())
+            $response = SiteHttp::request()
                 ->withoutVerifying()
                 ->timeout(20)
                 ->retry(1, 500)
@@ -222,7 +229,7 @@ class ArticleDiscoveryService
     }
 
     /** @return list<array{url:string,title:?string,excerpt:?string,published_at:?CarbonImmutable}> */
-    private function discoverFromHtmlSite(MonitoredSite $site, int $limit): array
+    private function discoverFromHtmlSite(MonitoredSite $site, int $limit, bool $firstPageOnly = false): array
     {
         if ($site->article_url_pattern !== null && ! $this->probeService->isValidArticleUrlPattern($site->article_url_pattern)) {
             throw new RuntimeException('Invalid article URL pattern configured for site '.$site->id.': '.$site->name);
@@ -232,19 +239,19 @@ class ArticleDiscoveryService
 
         if ($this->nszuApi->supportsListingUrl($listingUrl)) {
             return array_values(array_filter(
-                $this->nszuApi->discover($limit),
+                $this->nszuApi->discover($firstPageOnly ? 6 : $limit),
                 fn (array $item): bool => $this->probeService->isArticleUrl($item['url'], $listingUrl, $site->article_url_pattern),
             ));
         }
 
         $items = [];
-        $pages = max(1, min(20, (int) ceil($limit / 25)));
+        $pages = $firstPageOnly ? 1 : max(1, min(20, (int) ceil($limit / 25)));
 
         for ($page = 1; count($items) < $limit && $page <= $pages; $page++) {
             $url = $page === 1 ? $listingUrl : $listingUrl.(str_contains($listingUrl, '?') ? '&' : '?').'page='.$page;
 
             try {
-                $response = Http::withHeaders(UrlHelper::crawlerHeaders())
+                $response = SiteHttp::request()
                     ->withoutVerifying()
                     ->timeout(20)
                     ->retry(
@@ -360,7 +367,9 @@ class ArticleDiscoveryService
         $unique = [];
 
         foreach ($items as $item) {
-            $unique[$item['url']] = $item;
+            if (SiteHttp::validUrl($item['url'])) {
+                $unique[$item['url']] = $item;
+            }
         }
 
         return array_values($unique);

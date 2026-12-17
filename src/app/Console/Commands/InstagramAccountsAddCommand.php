@@ -4,7 +4,6 @@ namespace App\Console\Commands;
 
 use App\Models\InstagramAccount;
 use App\Services\Monitoring\InstagramAccountUrl;
-use App\Services\Monitoring\InstagramApiClient;
 use App\Services\Monitoring\InstagramApiException;
 use App\Services\Monitoring\InstagramMonitoringState;
 use App\Services\Monitoring\InstagramMonitorService;
@@ -21,7 +20,7 @@ use Throwable;
 #[Description('Validate and add an Instagram Business/Creator source, initializing without notifications')]
 class InstagramAccountsAddCommand extends Command
 {
-    public function handle(InstagramApiClient $client, InstagramMonitorService $monitor, SourceHealthService $health, InstagramMonitoringState $state): int
+    public function handle(InstagramMonitorService $monitor, SourceHealthService $health, InstagramMonitoringState $state): int
     {
         try {
             $parsed = InstagramAccountUrl::parse((string) $this->argument('account'));
@@ -31,23 +30,23 @@ class InstagramAccountsAddCommand extends Command
 
                 return self::FAILURE;
             }
-            $profile = $client->discover($parsed['username'], limit: 1);
-            $account = InstagramAccount::firstOrCreate(['username' => $parsed['username']], [
-                'url' => $parsed['url'], 'title' => $this->option('title') ?: ($profile['name'] ?? $parsed['username']),
-                'instagram_user_id' => $profile['id'],
-            ]);
-            if ($this->option('title')) {
+            $account = InstagramAccount::where('username', $parsed['username'])->first();
+            if ($account && $this->option('title')) {
                 $account->forceFill(['title' => (string) $this->option('title')])->save();
             }
-            if (! $account->wasRecentlyCreated && $account->initialized_at !== null) {
+            if ($account?->initialized_at !== null) {
                 $this->info('Instagram account already exists: @'.$account->username.'. Use instagram-accounts:check or instagram-accounts:manage enable.');
 
                 return self::SUCCESS;
             }
-            $stats = $monitor->ingest($account, $limit);
-            $this->info('Instagram account initialized without notifications: @'.$account->username);
+            if ($account) {
+                $stats = $monitor->ingest($account, $limit);
+                $account->forceFill(['next_check_at' => now()->addMinutes(30), 'last_success_at' => now(), 'last_checked_at' => now()])->save();
+            } else {
+                $stats = $monitor->addAccount($parsed['username'], $this->option('title'), $limit);
+            }
+            $this->info('Instagram account initialized without notifications: @'.$parsed['username']);
             $this->table(['Found', 'Saved', 'Matches'], [[$stats['found'], $stats['created'], $stats['hits']]]);
-            $account->forceFill(['next_check_at' => now()->addMinutes(30), 'last_success_at' => now(), 'last_checked_at' => now()])->save();
 
             return self::SUCCESS;
         } catch (Throwable $exception) {

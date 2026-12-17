@@ -5,6 +5,7 @@ namespace App\Services\Monitoring;
 use App\Models\InstagramAccount;
 use App\Models\MonitoredSite;
 use App\Models\TelegramChannel;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
@@ -26,6 +27,28 @@ class SourceHealthService
     private const ERROR_TYPE_PERMANENT = 'permanent';
 
     public function __construct(private readonly TelegramNotifier $notifier) {}
+
+    public function deleteIfIdle(MonitoredSite|TelegramChannel|InstagramAccount $source): bool
+    {
+        $lock = $source instanceof InstagramAccount ? Cache::lock('instagram:account:'.$source->id, 660) : null;
+        if ($lock && ! $lock->get()) {
+            return false;
+        }
+
+        try {
+            // Serialize deletion with reserveCheck() and manual site recovery.
+            return DB::transaction(function () use ($source): bool {
+                $locked = $this->lockSource($source);
+                if (! $locked || $locked->check_pending_at?->greaterThan(now()->subHours(self::CHECK_CLAIM_TIMEOUT_HOURS))) {
+                    return false;
+                }
+
+                return (bool) $locked->delete();
+            });
+        } finally {
+            $lock?->release();
+        }
+    }
 
     public function reserveCheck(MonitoredSite|TelegramChannel|InstagramAccount $source, bool $bypassSchedule = false): ?string
     {

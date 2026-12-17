@@ -54,7 +54,8 @@ class GmailMonitoringTest extends TestCase
                 ->assertOk()
                 ->assertSee('href="'.route('monitoring.gmail').'">Gmail</a>', false)
                 ->assertDontSee('data-gmail-open', false)
-                ->assertDontSee('<dialog', false)
+                ->assertDontSee(route('monitoring.gmail.status', [], false), false)
+                ->assertDontSee(route('monitoring.gmail.resume', [], false), false)
                 ->assertDontSee('id="gmail-modal"', false)
                 ->assertDontSee('data-status-url=', false);
         }

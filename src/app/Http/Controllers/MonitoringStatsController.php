@@ -253,6 +253,8 @@ class MonitoringStatsController extends Controller
                 'id',
                 'name',
                 'base_url',
+                'last_queued_at',
+                'check_pending_at',
                 'enabled',
                 'consecutive_failures',
                 'last_checked_at',
@@ -415,6 +417,11 @@ class MonitoringStatsController extends Controller
     /** @return array{label:string,class:string} */
     private function sourceStatus(MonitoredSite|TelegramChannel|InstagramAccount $source): array
     {
+        if ($source instanceof MonitoredSite && $source->disabled_reason === MonitoredSite::AWAITING_HISTORY
+            && ($source->check_pending_at ?? $source->last_queued_at)?->isAfter(now()->subMinutes(20))) {
+            return ['label' => $source->check_pending_at ? 'Завантаження історії' : 'У черзі', 'class' => 'initializing'];
+        }
+
         if (! $source->enabled) {
             return ['label' => 'Відключено', 'class' => 'disabled'];
         }

@@ -39,12 +39,7 @@ class TelegramChannelsAddCommand extends Command
 
         $channel = TelegramChannel::updateOrCreate(
             ['username' => $parsed['username']],
-            [
-                'title' => $this->option('title') ?: $resolved['title'] ?: $parsed['username'],
-                'url' => $parsed['url'],
-                'telegram_peer' => $resolved['telegram_peer'] ?: $parsed['peer'],
-                'enabled' => true,
-            ],
+            $monitorService->channelAttributes($parsed, $resolved, $this->option('title')),
         );
 
         $this->info(($channel->wasRecentlyCreated ? 'Telegram channel added: ' : 'Telegram channel updated: ').'@'.$channel->username);

@@ -6,7 +6,6 @@ use DOMDocument;
 use DOMNode;
 use DOMXPath;
 use Illuminate\Http\Client\Response;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\CssSelector\CssSelectorConverter;
 use Throwable;
@@ -15,7 +14,7 @@ class ArticleTextExtractor
 {
     public function __construct(private readonly NszuApiClient $nszuApi = new NszuApiClient) {}
 
-    /** @return array{title:?string,text:string,hash:string}|null */
+    /** @return array{title:?string,text:string,hash:string,selector_matched?:bool}|null */
     public function extract(string $url, ?string $contentSelector = null): ?array
     {
         if ($this->nszuApi->supportsArticleUrl($url)) {
@@ -23,7 +22,7 @@ class ArticleTextExtractor
         }
 
         try {
-            $response = Http::withHeaders(UrlHelper::crawlerHeaders())
+            $response = SiteHttp::request()
                 ->withoutVerifying()
                 ->timeout(20)
                 ->retry(1, 500)
@@ -66,6 +65,7 @@ class ArticleTextExtractor
             'title' => $this->normalizeText($title ?? '') ?: null,
             'text' => $text,
             'hash' => hash('sha256', $text),
+            'selector_matched' => $configuredBody !== null,
         ];
     }
 

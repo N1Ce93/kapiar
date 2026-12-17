@@ -8,6 +8,7 @@ use App\Models\InstagramPostKeywordHit;
 use App\Models\Keyword;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 class InstagramMonitorService
@@ -17,6 +18,15 @@ class InstagramMonitorService
         private readonly KeywordMatcher $matcher,
         private readonly TelegramNotifier $notifier,
     ) {}
+
+    public function addAccount(string $username, ?string $title, int $limit = 100): array
+    {
+        $account = new InstagramAccount(InstagramAccountUrl::parse($username) + [
+            'title' => $title, 'enabled' => true,
+        ]);
+
+        return $this->ingestLocked($account, $limit);
+    }
 
     /** @return array{found:int,created:int,hits:int,sent:int} */
     public function ingest(InstagramAccount $account, int $initialLimit = 100): array
@@ -83,6 +93,24 @@ class InstagramMonitorService
             throw new RuntimeException('Instagram pagination safety limit reached (40 pages / up to 1000 posts). Checkpoint was not changed; investigate before retrying.');
         }
 
+        if (! $account->exists) {
+            return DB::transaction(function () use ($account, $items, $profile, $startedAt): array {
+                $account->forceFill([
+                    'last_success_at' => now(), 'last_checked_at' => now(),
+                    'next_check_at' => now()->addMinutes(SourceHealthService::SITE_INTERVAL_MINUTES),
+                ])->save();
+
+                return $this->storePosts($account, $items, $profile, $startedAt);
+            });
+        }
+
+        return $this->storePosts($account, $items, $profile, $startedAt);
+    }
+
+    private function storePosts(InstagramAccount $account, array $items, array $profile, Carbon $startedAt): array
+    {
+        $initial = $account->initialized_at === null;
+        $checkpoint = $account->last_media_at;
         $stats = ['found' => count($items), 'created' => 0, 'hits' => 0, 'sent' => 0];
         uasort($items, fn (array $a, array $b): int => $a['posted_at'] <=> $b['posted_at']);
         foreach ($items as $item) {

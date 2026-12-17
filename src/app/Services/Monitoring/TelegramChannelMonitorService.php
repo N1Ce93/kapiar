@@ -8,6 +8,8 @@ use App\Models\TelegramMessage;
 use App\Models\TelegramMessageKeywordHit;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Throwable;
 
@@ -17,14 +19,16 @@ class TelegramChannelMonitorService
         private readonly TelegramClientService $clientService,
         private readonly KeywordMatcher $keywordMatcher,
         private readonly TelegramNotifier $telegramNotifier,
-    ) {
-    }
+    ) {}
 
     /** @return array{title:?string,telegram_peer:string} */
-    public function resolveChannel(string $peer): array
+    public function resolveChannel(string $peer, bool $requireChannel = false): array
     {
         $client = $this->authenticatedClient();
         $info = $client->getInfo($peer);
+        if ($requireChannel && ($info['type'] ?? null) !== 'channel') {
+            throw ValidationException::withMessages(['address' => 'Потрібне посилання на публічний Telegram-канал.']);
+        }
         $constructor = is_array($info) ? ($info['Chat'] ?? $info['User'] ?? $info) : [];
 
         return [
@@ -33,10 +37,38 @@ class TelegramChannelMonitorService
         ];
     }
 
+    public function channelAttributes(array $parsed, array $resolved, ?string $title): array
+    {
+        return [
+            'url' => $parsed['url'],
+            'title' => $title ?: $resolved['title'] ?: $parsed['username'],
+            'telegram_peer' => $resolved['telegram_peer'] ?: $parsed['peer'],
+            'enabled' => true,
+        ];
+    }
+
+    public function addChannel(string $username, ?string $title): void
+    {
+        $parsed = TelegramChannelUrl::parse('https://t.me/'.$username);
+        $resolved = $this->resolveChannel($parsed['peer'], requireChannel: true);
+        $channel = new TelegramChannel(['username' => $username] + $this->channelAttributes($parsed, $resolved, $title));
+        $messages = $this->fetchMessages($channel, 500, null);
+        DB::transaction(function () use ($channel, $messages): void {
+            $channel->save();
+            $this->storeMessages($channel, $messages, backfill: true, analyze: false, notify: false);
+        });
+    }
+
     /** @return array{found:int,created:int,skipped:int,analyzed:int,hits:int,sent:int} */
     public function ingestChannel(TelegramChannel $channel, int $limit, bool $backfill, bool $analyze, bool $notify): array
     {
         $messages = $this->fetchMessages($channel, $limit, $backfill ? null : $channel->last_message_id);
+
+        return $this->storeMessages($channel, $messages, $backfill, $analyze, $notify);
+    }
+
+    private function storeMessages(TelegramChannel $channel, array $messages, bool $backfill, bool $analyze, bool $notify): array
+    {
         $stats = ['found' => count($messages), 'created' => 0, 'skipped' => 0, 'analyzed' => 0, 'hits' => 0, 'sent' => 0];
         $maxMessageId = $channel->last_message_id ?? 0;
 
@@ -153,6 +185,7 @@ class TelegramChannelMonitorService
 
                 if ($afterMessageId !== null && $id <= $afterMessageId) {
                     $reachedCheckpoint = true;
+
                     continue;
                 }
 
@@ -188,7 +221,7 @@ class TelegramChannelMonitorService
         return $messages;
     }
 
-    private function authenticatedClient()
+    protected function authenticatedClient()
     {
         try {
             return $this->clientService->client();

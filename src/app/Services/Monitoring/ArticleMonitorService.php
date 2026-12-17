@@ -7,6 +7,7 @@ use App\Models\ArticleKeywordHit;
 use App\Models\Keyword;
 use App\Models\MonitoredSite;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class ArticleMonitorService
 {
@@ -19,10 +20,30 @@ class ArticleMonitorService
         private readonly TelegramNotifier $telegramNotifier,
     ) {}
 
+    public function initializeSite(MonitoredSite $site): void
+    {
+        $items = $this->discoveryService->discover($site, 500);
+        DB::transaction(function () use ($site, $items): void {
+            $locked = MonitoredSite::whereKey($site->id)->where('check_claim_token', $site->check_claim_token)
+                ->lockForUpdate()->firstOrFail();
+            $locked->forceFill([
+                'enabled' => true, 'disabled_reason' => null, 'disabled_at' => null,
+                'check_claim_token' => null, 'check_pending_at' => null,
+            ]);
+            $this->storeArticles($locked, $items, backfill: true, analyze: false, notify: false);
+        });
+    }
+
     /** @return array{found:int,created:int,skipped:int,analyzed:int,hits:int,sent:int} */
     public function ingestSite(MonitoredSite $site, int $limit, bool $backfill, bool $analyze, bool $notify): array
     {
         $items = $this->discoveryService->discover($site, $limit);
+
+        return $this->storeArticles($site, $items, $backfill, $analyze, $notify);
+    }
+
+    private function storeArticles(MonitoredSite $site, array $items, bool $backfill, bool $analyze, bool $notify): array
+    {
         $stats = ['found' => count($items), 'created' => 0, 'skipped' => 0, 'analyzed' => 0, 'hits' => 0, 'sent' => 0];
 
         foreach ($items as $item) {

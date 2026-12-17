@@ -7,6 +7,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class MonitoredSite extends Model
 {
+    public const AWAITING_HISTORY = 'Очікує завантаження історії.';
+
+    public const HISTORY_FAILED = 'Не вдалося завантажити історію.';
+
     protected $fillable = [
         'name',
         'base_url',

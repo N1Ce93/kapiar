@@ -5,7 +5,6 @@ namespace App\Console\Commands;
 use App\Models\MonitoredSite;
 use App\Services\Monitoring\ArticleMonitorService;
 use App\Services\Monitoring\SiteProbeService;
-use App\Services\Monitoring\UrlHelper;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -65,33 +64,19 @@ class SitesAddCommand extends Command
             return self::FAILURE;
         }
 
-        if ($sourceType === 'html' && ! $listingUrl) {
-            $listingUrl = $probe['base_url'];
-        }
-
         if (! $sourceType) {
             $this->error('Could not detect RSS or HTML articles for this site. Try --source=html --listing-url=https://example.com/news');
 
             return self::FAILURE;
         }
 
-        $attributes = [
-            'name' => $this->option('name') ?: $probe['name'],
-            'source_type' => $sourceType,
-            'feed_url' => $sourceType === 'rss' ? UrlHelper::cleanUrl((string) $feedUrl) : null,
-            'listing_url' => $sourceType === 'html' ? UrlHelper::cleanUrl((string) $listingUrl) : null,
-            'enabled' => true,
-        ];
-
-        if ($sourceType === 'rss') {
-            $attributes['article_url_pattern'] = null;
-        } elseif ($articleUrlPattern !== null) {
-            $attributes['article_url_pattern'] = $articleUrlPattern;
-        }
+        $probe['source_type'] = $sourceType;
+        $probe['feed_url'] = $feedUrl;
+        $probe['listing_url'] = $listingUrl;
 
         $site = MonitoredSite::updateOrCreate(
             ['base_url' => $probe['base_url']],
-            $attributes,
+            $probeService->sourceAttributes($probe, $this->option('name'), $articleUrlPattern),
         );
 
         $this->info(($site->wasRecentlyCreated ? 'Site added: ' : 'Site updated: ').$site->name);
